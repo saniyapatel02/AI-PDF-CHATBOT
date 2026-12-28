@@ -27,5 +27,4 @@ result = client.models.embed_content(
 
 print("SUCCESS: Gemini connection working!")
 
-print("Embedding vector:", result.embeddings[0].values)
-print("Number of dimensions:", len(result.embeddings[0].values))
+print("Embedding dimensions:", len(result.embeddings[0].values))
