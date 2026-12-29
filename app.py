@@ -1,11 +1,13 @@
 
 import streamlit as st
 import os
+import time
 import hashlib
 import io
 import numpy as np
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 from pypdf import PdfReader
 
 load_dotenv()
@@ -14,7 +16,23 @@ load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
 
 # Create Gemini client
-client = genai.Client(api_key=api_key) if api_key else None
+client = (
+    genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(
+                attempts=5,
+                initial_delay=1.0,
+                max_delay=60.0,
+                exp_base=2,
+                jitter=1,
+                http_status_codes=[408, 429, 500, 502, 503, 504]
+            )
+        )
+    )
+    if api_key
+    else None
+)
 
 
 # Calculate cosine similarity
@@ -163,7 +181,8 @@ if question:
 
         else:
             
-                        # Process PDF only if embeddings are not cached
+                        
+            # Process PDF only if embeddings are not cached
             if st.session_state.embeddings is None:
                 st.info("First-time processing: generating PDF embeddings.")
 
@@ -223,8 +242,8 @@ if question:
 
                     embeddings = []
 
-                    try:
-                        for chunk in chunks:
+                    for chunk in chunks:
+                        try:
                             result = client.models.embed_content(
                                 model="gemini-embedding-2",
                                 contents=chunk
@@ -234,9 +253,13 @@ if question:
                                 result.embeddings[0].values
                             )
 
-                    except Exception as e:
-                        st.error(f"Embedding generation failed: {e}")
-                        st.stop()
+                            time.sleep(1)
+
+                        except Exception as e:
+                            st.error(
+                                f"Embedding generation failed after automatic retries: {e}"
+                            )
+                            st.stop()
 
                     st.session_state.embeddings = embeddings
 
@@ -244,6 +267,8 @@ if question:
                 st.info("PDF embeddings are cached and ready to reuse.")
 
             st.success("✅ Your PDF is processed and ready for questions!")
+
+
 
             # Retrieve processed data
             chunks = st.session_state.chunks
